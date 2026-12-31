@@ -213,4 +213,9 @@ void dyldhook_init(uintptr_t kernelParams)
 
 	// If all is well, do check-in right here before dyld_start!
 	dyldhook_perform_checkin();
+
+#if IOS < 18
+	extern void webkit_gpu_fix_init(char **envp);
+	webkit_gpu_fix_init(envp);
+#endif
 }
