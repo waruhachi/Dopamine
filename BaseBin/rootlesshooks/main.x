@@ -1,39 +1,37 @@
 #import <Foundation/Foundation.h>
 #import <mach-o/dyld.h>
+#include <string.h>
 
-NSString* safe_getExecutablePath()
+// This constructor runs in every process on the system, and some of them reach
+// it before an autorelease pool is in place: an autoreleased NSString here
+// crashes fileproviderd and fileindexerd, so the name is matched as plain C.
+static const char *getProcessName(void)
 {
-	char executablePathC[PATH_MAX];
-	uint32_t executablePathCSize = sizeof(executablePathC);
-	_NSGetExecutablePath(&executablePathC[0], &executablePathCSize);
-	return [NSString stringWithUTF8String:executablePathC];
-}
+	static char executablePath[PATH_MAX];
+	uint32_t executablePathSize = sizeof(executablePath);
+	if (_NSGetExecutablePath(executablePath, &executablePathSize) != 0) return "";
 
-NSString* getProcessName()
-{
-	return safe_getExecutablePath().lastPathComponent;
+	const char *lastComponent = strrchr(executablePath, '/');
+	return lastComponent ? lastComponent + 1 : executablePath;
 }
 
 %ctor
 {
-	NSString *processName = getProcessName();
-	/*if ([processName isEqualToString:@"installd"]) {
-		extern void installdInit(void);
-		installdInit();
-	}
-	else*/ if ([processName isEqualToString:@"cfprefsd"]) {
+	const char *processName = getProcessName();
+
+	if (!strcmp(processName, "cfprefsd")) {
 		extern void cfprefsdInit(void);
 		cfprefsdInit();
 	}
-	else if ([processName isEqualToString:@"SpringBoard"]) {
+	else if (!strcmp(processName, "SpringBoard")) {
 		extern void springboardInit(void);
 		springboardInit();
 	}
-	else if ([processName isEqualToString:@"uicache"]) {
+	else if (!strcmp(processName, "uicache")) {
 		extern void uicacheInit(void);
 		uicacheInit();
 	}
-	else if ([processName isEqualToString:@"lsd"]) {
+	else if (!strcmp(processName, "lsd")) {
 		extern void lsdInit(void);
 		lsdInit();
 	}
