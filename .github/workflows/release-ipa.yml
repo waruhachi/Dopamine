@@ -1,0 +1,96 @@
+name: "Dopamine: release ipa"
+
+# Manual only, so nothing builds on a push and no release is ever published.
+# The ipa is left as a build artifact to download and check by hand.
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: "Runner label, needs an Xcode carrying the iOS 27 SDK"
+        default: "macos-latest"
+        required: true
+      xcode:
+        description: "Xcode version to select on that runner"
+        default: "27.2"
+        required: true
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ${{ inputs.runner }}
+    steps:
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: ${{ inputs.xcode }}
+
+      - name: Check the iOS 27 SDK is present
+        run: |
+          xcodebuild -showsdks
+          xcodebuild -showsdks | grep -q "iphoneos27" || {
+            echo "::error::the selected Xcode has no iOS 27 SDK, pick another runner or version"
+            exit 1
+          }
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install the Procursus toolchain
+        uses: dhinakg/procursus-action@main
+        with:
+          packages: ldid findutils sed coreutils make
+
+      - name: Put GNU make on PATH
+        run: |
+          brew install make
+          echo "PATH=$(brew --prefix make)/libexec/gnubin:$PATH" >> "$GITHUB_ENV"
+
+      - name: Install libarchive
+        run: brew install libarchive
+
+      - name: Install Theos
+        run: |
+          set -eux
+          export THEOS="${GITHUB_WORKSPACE}/theos"
+          mkdir -p "$THEOS"
+          curl -fsSL https://raw.githubusercontent.com/theos/theos/master/bin/install-theos -o install-theos.sh
+          # Skip the sdk download the installer does, the iOS SDK comes from Xcode
+          gsed -E "/^\s*get_theos\s*$/,+1 s/^(\s*)(get_sdks)\s*$/\1mkdir -p \${THEOS}\/sdks\n\1touch \${THEOS}\/sdks\/sdk\n\1\2/g" -i install-theos.sh
+          bash install-theos.sh
+          echo "THEOS=${THEOS}" >> "$GITHUB_ENV"
+
+      - name: Build and install trustcache
+        run: |
+          set -eux
+          git clone --depth 1 https://github.com/CRKatri/trustcache
+          cd trustcache
+          export CFLAGS="$CFLAGS -I$(brew --prefix openssl)/include -arch arm64"
+          export LDFLAGS="$LDFLAGS -L$(brew --prefix openssl)/lib -arch arm64"
+          gmake -j"$(sysctl -n hw.logicalcpu)" OPENSSL=1
+          sudo cp trustcache /opt/procursus/bin/
+
+      - name: Download the Procursus bootstraps
+        run: |
+          set -eux
+          cd Application/Dopamine/Resources
+          ./download_bootstraps.sh
+
+      - name: Build the release ipa
+        run: gmake -j"$(sysctl -n hw.logicalcpu)" NIGHTLY=0
+
+      - name: Upload the ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: Dopamine-${{ github.ref_name }}-${{ github.sha }}
+          path: |
+            Application/Dopamine.ipa
+            Application/Dopamine.tipa
+          if-no-files-found: error
