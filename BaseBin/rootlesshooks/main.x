@@ -35,4 +35,8 @@ static const char *getProcessName(void)
 		extern void lsdInit(void);
 		lsdInit();
 	}
+	else if (!strcmp(processName, "trollstorehelper")) {
+		extern void registrationBridgeInit(void);
+		registrationBridgeInit();
+	}
 }

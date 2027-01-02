@@ -450,10 +450,14 @@ __attribute__((constructor)) static void initializer(void)
 
 	if (load_executable_path() == 0) {
 		// Load rootlesshooks / watchdoghook when neccessary
+		// Matched by suffix so it covers TrollStore and TrollStore Lite wherever
+		// either is installed: the helper registers the app it just installed
+		// through the entry point iOS 27 removed, so it needs the bridge too
 		if (!strcmp(gExecutablePath, "/usr/sbin/cfprefsd") ||
 			!strcmp(gExecutablePath, "/System/Library/CoreServices/SpringBoard.app/SpringBoard") ||
 			!strcmp(gExecutablePath, "/usr/libexec/lsd") ||
-			!strcmp(gExecutablePath, JBROOT_PATH("/usr/bin/uicache"))) {
+			!strcmp(gExecutablePath, JBROOT_PATH("/usr/bin/uicache")) ||
+			string_has_suffix(gExecutablePath, "/trollstorehelper")) {
 			dlopen(JBROOT_PATH("/basebin/rootlesshooks.dylib"), RTLD_NOW);
 		}
 		else if (!strcmp(gExecutablePath, "/usr/libexec/watchdogd")) {

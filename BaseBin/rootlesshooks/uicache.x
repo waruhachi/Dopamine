@@ -125,16 +125,34 @@ static void fix_jailbreak_app_containers(void)
 	}
 }
 
-void uicacheInit(void)
+// Sends the removed entry point to the one iOS 27 still serves. Anything that
+// registers an app needs this, not just uicache: trollstorehelper calls the old
+// method too, and without the bridge its install fails with an unknown error.
+static bool install_registration_bridge(void)
 {
 	Class workspaceClass = objc_getClass("LSApplicationWorkspace");
 	SEL containerized = NSSelectorFromString(@"registerContainerizedApplicationWithInfoDictionaries:operationUUID:requestContext:saveObserver:registrationError:");
 	// Only where the replacement entry point exists; older systems keep the working original
-	if (!workspaceClass || !class_getInstanceMethod(workspaceClass, containerized)) return;
+	if (!workspaceClass || !class_getInstanceMethod(workspaceClass, containerized)) return false;
 
 	Method method = class_getInstanceMethod(workspaceClass, @selector(registerApplicationDictionary:));
-	if (!method) return;
+	if (!method) return false;
+
 	orig_registerApplicationDictionary = (BOOL (*)(id, SEL, NSDictionary *))method_setImplementation(method, (IMP)new_registerApplicationDictionary);
+	return true;
+}
+
+void uicacheInit(void)
+{
+	if (!install_registration_bridge()) return;
 
 	fix_jailbreak_app_containers();
+}
+
+// The container pass deliberately stays out of this one: it walks every bundle
+// in the jailbreak root and talks to jbserver for each, which is work uicache
+// should do once rather than something every install helper repeats.
+void registrationBridgeInit(void)
+{
+	install_registration_bridge();
 }
