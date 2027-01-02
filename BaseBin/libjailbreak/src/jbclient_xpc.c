@@ -263,6 +263,22 @@ int jbclient_persona_fix(int childPid, uid_t overwriteUid, gid_t overwriteGid)
 	return -1;
 }
 
+int jbclient_systemwide_fix_app_container(const char *executablePath)
+{
+	if (!executablePath) return -1;
+
+	xpc_object_t xargs = xpc_dictionary_create_empty();
+	xpc_dictionary_set_string(xargs, "executable-path", executablePath);
+	xpc_object_t xreply = jbserver_xpc_send(JBS_DOMAIN_SYSTEMWIDE, JBS_SYSTEMWIDE_FIX_APP_CONTAINER, xargs);
+	xpc_release(xargs);
+	if (xreply) {
+		int result = xpc_dictionary_get_int64(xreply, "result");
+		xpc_release(xreply);
+		return result;
+	}
+	return -1;
+}
+
 int jbclient_platform_set_process_debugged(uint64_t pid, bool fullyDebugged)
 {
 	xpc_object_t xargs = xpc_dictionary_create_empty();

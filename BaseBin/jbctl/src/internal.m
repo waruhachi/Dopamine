@@ -177,6 +177,9 @@ int jbctl_handle_internal(const char *command, int argc, char* argv[])
 			CFUserNotificationDisplayAlert(0, 2/*kCFUserNotificationCautionAlertLevel*/, NULL, NULL, NULL, CFSTR("Watchdog Timeout"), (__bridge CFStringRef)printMessage, NULL, NULL, NULL, NULL);
 			free(panicMessage);
 		}
+		// Tells rootlesshooks that this is the boot pass, where registration does
+		// not take yet, so it leaves existing records alone (see uicache.x)
+		setenv("DOPAMINE_UICACHE_STARTUP", "1", 1);
 		exec_cmd(JBROOT_PATH("/usr/bin/uicache"), "-a", NULL);
 	}
 	else if (!strcmp(command, "install_pkg")) {

@@ -11,6 +11,7 @@
 #include <libjailbreak/kernel.h>
 #include <libjailbreak/util.h>
 #include <libjailbreak/csadhoc.h>
+#include <libjailbreak/appfixup.h>
 #include <sys/param.h>
 #include <libjailbreak/primitives.h>
 #include <libjailbreak/codesign.h>
@@ -548,6 +549,22 @@ static int systemwide_persona_fix(audit_token_t *callerToken, int childPid, uid_
 	return 0;
 }
 
+// Registering an app can hand it a data container, which on iOS 27 gets it
+// killed before its first instruction (see appfixup.h), so the entitlement that
+// opts out of one is added before LaunchServices records the bundle. Only
+// bundles inside the jailbreak root are touched.
+static int systemwide_fix_app_container(const char *executablePath)
+{
+	if (!executablePath) return -1;
+
+	char resolvedPath[4*MAXPATHLEN];
+	if (!realpath(executablePath, resolvedPath)) return -1;
+
+	if (!string_has_prefix(resolvedPath, JBROOT_PATH("/Applications"))) return -1;
+
+	return jbapp_ensure_no_container(resolvedPath);
+}
+
 struct jbserver_domain gSystemwideDomain = {
 	.permissionHandler = systemwide_domain_allowed,
 	.actions = {
@@ -624,6 +641,14 @@ struct jbserver_domain gSystemwideDomain = {
 				{ .name = "child-pid", .type = JBS_TYPE_UINT64, .out = false },
 				{ .name = "overwrite-uid", .type = JBS_TYPE_UINT64, .out = false },
 				{ .name = "overwrite-gid", .type = JBS_TYPE_UINT64, .out = false },
+			},
+		},
+		// JBS_SYSTEMWIDE_FIX_APP_CONTAINER
+		{
+			.handler = systemwide_fix_app_container,
+			.args = (jbserver_arg[]) {
+				{ .name = "executable-path", .type = JBS_TYPE_STRING, .out = false },
+				{ 0 },
 			},
 		},
 		{ 0 },
